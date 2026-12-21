@@ -2,9 +2,67 @@
              RequestedThemeVariant="Light"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="DbQuery.App">
+  <Application.Resources>
+    <!-- Own shapes on a 16x16 grid: there is no icon font that exists on both Windows and Linux. -->
+    <StreamGeometry x:Key="Icon.New">M3,1 H10 L13,4 V15 H3 Z M4.5,2.5 V13.5 H11.5 V5 L9,2.5 Z M7.3,6 H8.7 V8.3 H10.5 V9.7 H8.7 V12 H7.3 V9.7 H5.5 V8.3 H7.3 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Open">M1,3 H6 L7.5,4.5 H15 V13 H1 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Save">M2,2 H11 L14,5 V14 H2 Z M4,3 V6 H10 V3 Z M5,9 V13 H11 V9 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Run">M4,2 L14,8 L4,14 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Script">M1,3 L8,8 L1,13 Z M8,3 L15,8 L8,13 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Stop">M3,3 H13 V13 H3 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Commit">M1.5,8.5 L3,7 L6,10 L13,3 L14.5,4.5 L6,13 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Rollback">M6,2 L1,6.5 L6,11 V8 C10,8 12,10 12,14 C15,9 12,5 6,5 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Add">M7,2 H9 V7 H14 V9 H9 V14 H7 V9 H2 V7 H7 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Edit">M2,11 L11,2 L14,5 L5,14 H2 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Delete">M6,1.5 H10 L11,3 H14 V4.5 H2 V3 H5 Z M3.5,5.5 H12.5 L11.7,14.5 H4.3 Z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Refresh">M8,2 C11.3,2 14,4.7 14,8 C14,11.3 11.3,14 8,14 C4.7,14 2,11.3 2,8 H3.8 C3.8,10.3 5.7,12.2 8,12.2 C10.3,12.2 12.2,10.3 12.2,8 C12.2,5.7 10.3,3.8 8,3.8 V6 L4.5,3 L8,0 Z</StreamGeometry>
+  </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme DensityStyle="Compact" />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="WrapPanel#ConnectionButtons > Button">
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="StackPanel.toolGroup">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.toolGroup > Button">
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="StackPanel.toolGroup > Rectangle">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="6,4" />
+      <Setter Property="Fill" Value="#D4D8DE" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.tool:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button PathIcon">
+      <Setter Property="Width" Value="13" />
+      <Setter Property="Height" Value="13" />
+    </Style>
+    <!-- A tab filled with its connection colour needs no underline; a plain one does. -->
+    <Style Selector="TabItem.colored:selected /template/ Border#PART_SelectedPipe">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="TextBox.log">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <!-- A log, not an input field: the same flat look also under the pointer and with focus. -->
+    <Style Selector="TextBox.log /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#F4F5F7" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
   </Application.Styles>
 </Application>

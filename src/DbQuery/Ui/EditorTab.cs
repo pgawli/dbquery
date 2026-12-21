@@ -18,7 +18,13 @@ internal sealed class EditorTab : TabItem
 {
     private readonly TextBlock _title = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _close = new() { Content = "×", Padding = new Avalonia.Thickness(5, 0), Background = Brushes.Transparent };
-    private readonly Border _frame = new() { CornerRadius = new Avalonia.CornerRadius(3), Padding = new Avalonia.Thickness(8, 2) };
+    private readonly Border _frame = new()
+    {
+        CornerRadius = new Avalonia.CornerRadius(5), Padding = new Avalonia.Thickness(8, 1),
+        BorderThickness = new Avalonia.Thickness(1.5),
+    };
+    // Immutable: a static SolidColorBrush belongs to the thread that created it.
+    private static readonly IBrush Neutral = Brush.Parse("#E4E7EC");
     private readonly Func<IReadOnlyList<DbObject>> _objects;
     private CompletionWindow? _completion;
     private string _name;
@@ -54,6 +60,7 @@ internal sealed class EditorTab : TabItem
         FontSize = 14;
         Content = Editor;
         ShowTitle();
+        Paint();
 
         Editor.TextChanged += (_, _) => SetDirty(true);
         Editor.TextArea.TextEntered += (_, e) =>
@@ -72,13 +79,27 @@ internal sealed class EditorTab : TabItem
     public void SetColor(Color? color)
     {
         Color = color;
-        if (color is { } value)
+        Paint();
+    }
+
+    protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsSelectedProperty) Paint();
+    }
+
+    // Only the selected tab is filled; the others keep the connection colour as an outline.
+    private void Paint()
+    {
+        IBrush? mark = Color is { } value ? new SolidColorBrush(value) : null;
+        _frame.Background = IsSelected ? mark ?? Neutral : Brushes.Transparent;
+        _frame.BorderBrush = mark ?? Brushes.Transparent;
+        Classes.Set("colored", mark is not null);
+        if (IsSelected && mark is not null)
         {
-            _frame.Background = new SolidColorBrush(value);
             _title.Foreground = _close.Foreground = Brushes.White;
             return;
         }
-        _frame.Background = null;
         _title.ClearValue(TextBlock.ForegroundProperty);
         _close.ClearValue(Button.ForegroundProperty);
     }

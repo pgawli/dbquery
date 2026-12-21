@@ -3,45 +3,99 @@
         x:Class="DbQuery.Ui.MainWindow"
         Title="dbquery" Width="1200" Height="800">
   <Grid ColumnDefinitions="300,4,*">
-    <Grid x:Name="Side" RowDefinitions="Auto,180,Auto,*" Margin="6">
-      <TextBlock Text="Połączenia" FontWeight="Bold" />
-      <ListBox x:Name="Connections" Grid.Row="1" Margin="0,4">
-      </ListBox>
-      <WrapPanel x:Name="ConnectionButtons" Grid.Row="2" ItemSpacing="4" LineSpacing="4">
-        <Button x:Name="ConnectButton" Content="Połącz" />
-        <Button x:Name="DisconnectButton" Content="Rozłącz" />
-        <Button x:Name="AddButton" Content="Dodaj" />
-        <Button x:Name="EditButton" Content="Edytuj" />
-        <Button x:Name="DeleteButton" Content="Usuń" />
-        <Button x:Name="RefreshButton" Content="Odśwież" />
-      </WrapPanel>
-      <TreeView x:Name="ObjectTree" Grid.Row="3" Margin="0,8,0,0" />
-    </Grid>
+    <Border Background="#F4F5F7" CornerRadius="6" Padding="8" Margin="6,6,2,6">
+      <Grid x:Name="Side" RowDefinitions="Auto,180,Auto,*">
+        <TextBlock Text="Połączenia" FontWeight="SemiBold" FontSize="12" Opacity="0.65" />
+        <ListBox x:Name="Connections" Grid.Row="1" Margin="0,4,0,6" Background="White"
+                 BorderThickness="1" BorderBrush="#D4D8DE" CornerRadius="5" />
+        <WrapPanel x:Name="ConnectionButtons" Grid.Row="2" ItemSpacing="4" LineSpacing="4">
+          <Button x:Name="ConnectButton" Content="Połącz" />
+          <Button x:Name="DisconnectButton" Content="Rozłącz" />
+          <Button x:Name="AddButton" ToolTip.Tip="Dodaj" AutomationProperties.Name="Dodaj">
+            <PathIcon Data="{StaticResource Icon.Add}" />
+          </Button>
+          <Button x:Name="EditButton" ToolTip.Tip="Edytuj" AutomationProperties.Name="Edytuj">
+            <PathIcon Data="{StaticResource Icon.Edit}" />
+          </Button>
+          <Button x:Name="DeleteButton" ToolTip.Tip="Usuń" AutomationProperties.Name="Usuń">
+            <PathIcon Data="{StaticResource Icon.Delete}" />
+          </Button>
+          <Button x:Name="RefreshButton" ToolTip.Tip="Odśwież" AutomationProperties.Name="Odśwież">
+            <PathIcon Data="{StaticResource Icon.Refresh}" />
+          </Button>
+        </WrapPanel>
+        <TreeView x:Name="ObjectTree" Grid.Row="3" Margin="0,8,0,0" />
+      </Grid>
+    </Border>
     <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
     <Grid Grid.Column="2" RowDefinitions="Auto,*,4,*" Margin="0,6,6,6">
-      <WrapPanel ItemSpacing="4" LineSpacing="4" Margin="0,0,0,4">
-        <Border x:Name="KindBadge" CornerRadius="3" Padding="8,4" IsVisible="False">
-          <TextBlock x:Name="KindText" Foreground="White" FontWeight="Bold" />
-        </Border>
-        <Button x:Name="NewTabButton" Content="Nowa zakładka" />
-        <Button x:Name="OpenButton" Content="Otwórz…" />
-        <Button x:Name="SaveButton" Content="Zapisz" ToolTip.Tip="Ctrl+S" />
-        <Button x:Name="RunButton" Content="▶ Wykonaj" ToolTip.Tip="F9 lub Ctrl+Enter: zaznaczenie albo całość" />
-        <Button x:Name="ScriptButton" Content="Wykonaj skrypt" ToolTip.Tip="Wiele poleceń: zaznaczenie albo całość" />
-        <Button x:Name="CancelButton" Content="Przerwij" />
-        <Button x:Name="CommitButton" Content="Commit" />
-        <Button x:Name="RollbackButton" Content="Rollback" />
-        <Border x:Name="TransactionBadge" Background="#C2410C" CornerRadius="3" Padding="8,4" IsVisible="False">
-          <TextBlock Text="TRANSAKCJA OTWARTA" Foreground="White" FontWeight="Bold" />
-        </Border>
-      </WrapPanel>
+      <Border Background="#F4F5F7" CornerRadius="6" Padding="4" Margin="0,0,0,4">
+        <WrapPanel ItemSpacing="4" LineSpacing="4">
+          <Border x:Name="KindBadge" CornerRadius="4" Padding="8,3" Margin="0,0,4,0" IsVisible="False">
+            <TextBlock x:Name="KindText" Foreground="White" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Classes="toolGroup">
+            <Button x:Name="NewTabButton" Classes="tool" ToolTip.Tip="Nowa zakładka" AutomationProperties.Name="Nowa zakładka">
+              <PathIcon Data="{StaticResource Icon.New}" />
+            </Button>
+            <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Otwórz" AutomationProperties.Name="Otwórz">
+              <PathIcon Data="{StaticResource Icon.Open}" />
+            </Button>
+            <Button x:Name="SaveButton" Classes="tool" ToolTip.Tip="Zapisz (Ctrl+S)" AutomationProperties.Name="Zapisz (Ctrl+S)">
+              <PathIcon Data="{StaticResource Icon.Save}" />
+            </Button>
+            <Rectangle />
+          </StackPanel>
+          <StackPanel Classes="toolGroup">
+            <Button x:Name="RunButton" Classes="accent" ToolTip.Tip="F9 lub Ctrl+Enter: zaznaczenie albo całość">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.Run}" />
+                <TextBlock Text="Wykonaj" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ScriptButton" Classes="tool" ToolTip.Tip="Wiele poleceń: zaznaczenie albo całość">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.Script}" />
+                <TextBlock Text="Wykonaj skrypt" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="CancelButton" Classes="tool">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.Stop}" />
+                <TextBlock Text="Przerwij" />
+              </StackPanel>
+            </Button>
+            <Rectangle />
+          </StackPanel>
+          <StackPanel Classes="toolGroup">
+            <Button x:Name="CommitButton" Classes="tool">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.Commit}" />
+                <TextBlock Text="Commit" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="RollbackButton" Classes="tool">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.Rollback}" />
+                <TextBlock Text="Rollback" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Border x:Name="TransactionBadge" Background="#C2410C" CornerRadius="4" Padding="8,3" Margin="4,0,0,0" IsVisible="False">
+            <TextBlock Text="TRANSAKCJA OTWARTA" Foreground="White" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
+          </Border>
+        </WrapPanel>
+      </Border>
       <TabControl x:Name="Tabs" Grid.Row="1" />
       <GridSplitter Grid.Row="2" ResizeDirection="Rows" />
       <Grid Grid.Row="3" RowDefinitions="*,Auto,90">
         <DataGrid x:Name="Results" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False"
                   CanUserResizeColumns="True" GridLinesVisibility="All" />
-        <Button x:Name="MoreButton" Grid.Row="1" Content="Pobierz więcej" IsVisible="False" Margin="0,4" />
-        <TextBox x:Name="Messages" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
+        <TextBlock x:Name="EmptyHint" Text="F9 lub Ctrl+Enter wykonuje zapytanie" Opacity="0.45" IsHitTestVisible="False"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <Button x:Name="MoreButton" Grid.Row="1" Content="Pobierz więcej" IsVisible="False" Margin="0,4"
+                HorizontalAlignment="Right" FontSize="12" Padding="10,3" />
+        <TextBox x:Name="Messages" Classes="log" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
       </Grid>
     </Grid>
   </Grid>

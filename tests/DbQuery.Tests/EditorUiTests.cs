@@ -48,6 +48,7 @@ public class EditorUiTests
         await Execute(window, "select id, null as pusto, 'Zażółć' as tekst from t order by id");
         Assert.Equal(500, Rows(window));
         Assert.Equal(["ID", "PUSTO", "TEKST"], window.Results.Columns.Select(c => (string)c.Header));
+        Assert.False(window.EmptyHint.IsVisible);
         Assert.True(window.MoreButton.IsVisible);
         Ui.Screenshot(window, $"results-{port}");
         await window.LoadMoreAsync();

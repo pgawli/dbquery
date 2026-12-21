@@ -251,6 +251,7 @@ public partial class MainWindow
         _rows = new ObservableCollection<object?[]>(result.Rows);
         Results.ItemsSource = _rows;
         MoreButton.IsVisible = result.HasMore;
+        EmptyHint.IsVisible = false;
     }
 
     private void ClearResults()
@@ -259,6 +260,7 @@ public partial class MainWindow
         Results.Columns.Clear();
         _rows = [];
         MoreButton.IsVisible = false;
+        EmptyHint.IsVisible = true;
     }
 
     private void OnUnhandled(object? sender, DispatcherUnhandledExceptionEventArgs e)
