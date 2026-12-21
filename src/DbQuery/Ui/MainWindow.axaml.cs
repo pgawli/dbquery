@@ -219,12 +219,27 @@ public partial class MainWindow : Window
                 });
         };
         if (o.Kind != DbObjectKind.Procedure)
+        {
             node.DoubleTapped += (_, e) =>
             {
                 e.Handled = true;
                 InsertSql(FbMetadata.SelectFor(o));
             };
+            node.ContextMenu = ScriptMenu(o);
+        }
         return node;
+    }
+
+    private ContextMenu ScriptMenu(DbObject o)
+    {
+        var menu = new ContextMenu();
+        foreach (var template in Enum.GetValues<SqlTemplate>())
+        {
+            var item = new MenuItem { Header = "Skrypt " + template.ToString().ToUpperInvariant() };
+            item.Click += (_, _) => InsertSql(FbMetadata.Script(o, template));
+            menu.Items.Add(item);
+        }
+        return menu;
     }
 
     /// <summary>One operation at a time; errors are shown, never left unhandled.</summary>

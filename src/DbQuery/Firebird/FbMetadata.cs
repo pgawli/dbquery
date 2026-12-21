@@ -6,7 +6,9 @@ namespace DbQuery.Firebird;
 public enum DbObjectKind { Table, View, Procedure }
 
 /// <summary>A table or view column, or a procedure parameter (<c>IsOutput</c> for RETURNS).</summary>
-public record DbColumn(string Name, string Type, bool IsOutput);
+public record DbColumn(string Name, string Type, bool IsOutput, bool IsKey = false, bool IsComputed = false);
+
+public enum SqlTemplate { Select, Insert, Update, Delete }
 
 public record DbObject(DbObjectKind Kind, string Name, IReadOnlyList<DbColumn> Columns);
 
@@ -34,6 +36,32 @@ public static partial class FbMetadata
         PlainName().IsMatch(name) && !Reserved.Contains(name) ? name : $"\"{name.Replace("\"", "\"\"")}\"";
 
     public static string SelectFor(DbObject o) => "SELECT * FROM " + Quote(o.Name);
+
+    /// <summary>A statement to edit. Values are <c>:NAME</c> markers the server rejects, so an unedited
+    /// INSERT, UPDATE or DELETE cannot run by accident; UPDATE and DELETE always have a WHERE.</summary>
+    public static string Script(DbObject o, SqlTemplate template)
+    {
+        var table = Quote(o.Name);
+        var writable = o.Columns.Where(c => !c.IsComputed).ToList();
+        var keys = o.Columns.Where(c => c.IsKey).ToList();
+
+        static string Name(DbColumn c) => Quote(c.Name);
+        static string Assign(DbColumn c) => $"{Name(c)} = :{Name(c)}";
+
+        var match = keys.Count > 0 ? keys : writable.Where(c => !c.Type.StartsWith("BLOB")).ToList();
+        var where = "WHERE " + (match.Count > 0 ? string.Join("\n  AND ", match.Select(Assign)) : ":WARUNEK");
+        var set = writable.Where(c => !c.IsKey).ToList();
+        if (set.Count == 0) set = writable;
+
+        return template switch
+        {
+            SqlTemplate.Select => $"SELECT {string.Join(", ", o.Columns.Select(Name))}\nFROM {table}",
+            SqlTemplate.Insert => $"INSERT INTO {table} ({string.Join(", ", writable.Select(Name))})\n" +
+                                  $"VALUES ({string.Join(", ", writable.Select(c => ":" + Name(c)))})",
+            SqlTemplate.Update => $"UPDATE {table}\nSET {string.Join(",\n    ", set.Select(Assign))}\n{where}",
+            _ => $"DELETE FROM {table}\n{where}",
+        };
+    }
 
     internal static string TypeName(int type, int subType, int length, int precision, int scale) => type switch
     {
@@ -94,7 +122,12 @@ public sealed partial class FbSession
 
         var relations = await ReadAsync(connection, transaction, $"""
             select trim(r.rdb$relation_name), iif(r.rdb$view_blr is null, 0, 1),
-                   trim(rf.rdb$field_name), 0, {TypeColumns}
+                   trim(rf.rdb$field_name), 0, {TypeColumns},
+                   iif(f.rdb$computed_blr is null, 0, 1),
+                   iif(exists(select 1 from rdb$relation_constraints c
+                              join rdb$index_segments s on s.rdb$index_name = c.rdb$index_name
+                              where c.rdb$constraint_type = 'PRIMARY KEY' and c.rdb$relation_name = r.rdb$relation_name
+                                and s.rdb$field_name = rf.rdb$field_name), 1, 0)
             from rdb$relations r
             join rdb$relation_fields rf on rf.rdb$relation_name = r.rdb$relation_name
             join rdb$fields f on f.rdb$field_name = rf.rdb$field_source
@@ -118,7 +151,9 @@ public sealed partial class FbSession
             .Select(g => new DbObject(g.Key.Kind, g.Key.Name, g
                 .Where(r => r[2] is string) // a procedure without parameters has one all-null row
                 .Select(r => new DbColumn((string)r[2], FbMetadata.TypeName(Convert.ToInt32(r[4]), Convert.ToInt32(r[5]),
-                    Convert.ToInt32(r[6]), Convert.ToInt32(r[7]), Convert.ToInt32(r[8])), Convert.ToInt32(r[3]) == 1))
+                    Convert.ToInt32(r[6]), Convert.ToInt32(r[7]), Convert.ToInt32(r[8])), Convert.ToInt32(r[3]) == 1,
+                    IsKey: r.Length > 9 && Convert.ToInt32(r[10]) == 1,
+                    IsComputed: r.Length > 9 && Convert.ToInt32(r[9]) == 1))
                 .ToList()))
             .ToList();
     }
