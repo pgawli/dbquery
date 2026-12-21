@@ -6,11 +6,6 @@
     <Grid x:Name="Side" RowDefinitions="Auto,180,Auto,*" Margin="6">
       <TextBlock Text="Połączenia" FontWeight="Bold" />
       <ListBox x:Name="Connections" Grid.Row="1" Margin="0,4">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{ReflectionBinding Name}" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
       </ListBox>
       <WrapPanel x:Name="ConnectionButtons" Grid.Row="2" ItemSpacing="4" LineSpacing="4">
         <Button x:Name="ConnectButton" Content="Połącz" />
@@ -25,6 +20,9 @@
     <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
     <Grid Grid.Column="2" RowDefinitions="Auto,*,4,*" Margin="0,6,6,6">
       <WrapPanel ItemSpacing="4" LineSpacing="4" Margin="0,0,0,4">
+        <Border x:Name="KindBadge" CornerRadius="3" Padding="8,4" IsVisible="False">
+          <TextBlock x:Name="KindText" Foreground="White" FontWeight="Bold" />
+        </Border>
         <Button x:Name="NewTabButton" Content="Nowa zakładka" />
         <Button x:Name="OpenButton" Content="Otwórz…" />
         <Button x:Name="SaveButton" Content="Zapisz" ToolTip.Tip="Ctrl+S" />

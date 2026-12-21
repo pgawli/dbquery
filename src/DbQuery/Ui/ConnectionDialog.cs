@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using DbQuery.Connections;
 using DbQuery.Firebird;
@@ -19,6 +20,9 @@ internal sealed class ConnectionDialog : Window
         "WIN1251", "WIN1252", "WIN1253", "WIN1254", "WIN1255", "WIN1256", "WIN1257",
     ];
 
+    // Replaced by tests; the UI shows a modal prompt.
+    internal Func<string, Task<string?>> AskPassword;
+
     public ConnectionDialog(ConnectionProfile? existing, ISecretStore secrets, bool secretsAvailable)
     {
         Title = existing is null ? "Nowe połączenie" : "Edycja połączenia";
@@ -26,6 +30,7 @@ internal sealed class ConnectionDialog : Window
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        AskPassword = message => Dialogs.PasswordAsync(this, message);
 
         var id = existing?.Id ?? Guid.NewGuid();
         var name = new TextBox { Text = existing?.Name };
@@ -33,24 +38,49 @@ internal sealed class ConnectionDialog : Window
         var port = new NumericUpDown { Value = existing?.Port ?? 3050, Minimum = 1, Maximum = 65535, FormatString = "0" };
         var database = new TextBox { Text = existing?.Database, PlaceholderText = "ścieżka lub alias na serwerze" };
         var user = new TextBox { Text = existing?.User ?? "SYSDBA" };
-        var password = new TextBox
+        var password = new TextBox { Name = "Password", PasswordChar = '●' };
+        var kind = new ComboBox
         {
-            PasswordChar = '●',
-            PlaceholderText = existing is { SavePassword: true } ? "bez zmian" : "",
+            Name = "Kind",
+            ItemsSource = Enum.GetValues<ConnectionKind>(),
+            SelectedItem = existing?.Kind ?? ConnectionKind.Unspecified,
+            ItemTemplate = new FuncDataTemplate<ConnectionKind>((k, _) => new TextBlock { Text = ConnectionColors.Label(k) }),
+        };
+        // A colour typed into the file by hand stays selectable, so that saving does not lose it.
+        var colors = ConnectionColors.Choices.Any(c => c.Hex == existing?.Color)
+            ? ConnectionColors.Choices
+            : [.. ConnectionColors.Choices, new ColorChoice(existing!.Color, "Własny")];
+        var color = new ComboBox
+        {
+            Name = "TabColor",
+            ItemsSource = colors,
+            SelectedItem = colors.First(c => c.Hex == existing?.Color),
+            ItemTemplate = new FuncDataTemplate<ColorChoice>((c, _) => Swatch(c)),
         };
         var role = new TextBox { Text = existing?.Role };
         var charset = new ComboBox
         {
             ItemsSource = Charsets, SelectedItem = existing?.Charset ?? "UTF8",
         };
-        var save = new CheckBox
+        var askEveryTime = new CheckBox
         {
+            Name = "AskEveryTime",
             Content = secretsAvailable
-                ? "Zapamiętaj hasło (w systemowym magazynie sekretów)"
-                : "Magazyn sekretów niedostępny — hasło nie będzie zapisane",
-            IsChecked = secretsAvailable && (existing?.SavePassword ?? true),
+                ? "Pytaj o hasło przy każdym połączeniu (nie zapisuj)"
+                : "Pytaj o hasło przy każdym połączeniu (brak magazynu sekretów)",
+            IsChecked = !secretsAvailable || existing is { SavePassword: false },
             IsEnabled = secretsAvailable,
         };
+        void ShowPasswordState()
+        {
+            var ask = askEveryTime.IsChecked == true;
+            password.IsEnabled = !ask;
+            if (ask) password.Text = "";
+            password.PlaceholderText = ask ? "podasz przy łączeniu"
+                : existing is { SavePassword: true } ? "bez zmian" : "opcjonalne — zapytam przy łączeniu";
+        }
+        askEveryTime.IsCheckedChanged += (_, _) => ShowPasswordState();
+        ShowPasswordState();
         var status = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
 
         ConnectionProfile? Read()
@@ -62,14 +92,19 @@ internal sealed class ConnectionDialog : Window
                 return null;
             }
             return new ConnectionProfile(id, name.Text.Trim(), host.Text.Trim(), (int)port.Value, database.Text.Trim(),
-                user.Text.Trim(), role.Text?.Trim() ?? "", (string)charset.SelectedItem!, save.IsChecked == true);
+                user.Text.Trim(), role.Text?.Trim() ?? "", (string)charset.SelectedItem!, askEveryTime.IsChecked != true)
+            {
+                Kind = (ConnectionKind)kind.SelectedItem!,
+                Color = ((ColorChoice)color.SelectedItem!).Hex,
+            };
         }
 
         var test = new Button { Content = "Testuj połączenie" };
         test.Click += async (_, _) =>
         {
             if (Read() is not { } profile) return;
-            if (string.IsNullOrEmpty(password.Text) && existing is not null && !profile.SameServerAs(existing))
+            var ask = !profile.SavePassword;
+            if (!ask && string.IsNullOrEmpty(password.Text) && existing is not null && !profile.SameServerAs(existing))
             {
                 status.Text = "Wpisz hasło — adres serwera się zmienił.";
                 return;
@@ -78,10 +113,17 @@ internal sealed class ConnectionDialog : Window
             status.Text = "Łączenie…";
             try
             {
-                var typed = password.Text;
+                var secret = ask ? null
+                    : !string.IsNullOrEmpty(password.Text) ? password.Text
+                    : await Task.Run(() => secrets.Get(profile.Id));
+                secret ??= await AskPassword($"Hasło użytkownika {profile.User}");
+                if (secret is null)
+                {
+                    status.Text = "";
+                    return;
+                }
                 await Task.Run(async () =>
                 {
-                    var secret = string.IsNullOrEmpty(typed) ? secrets.Get(profile.Id) ?? "" : typed;
                     await using var session = await FbSession.OpenAsync(profile, secret);
                 });
                 status.Text = "Połączenie działa.";
@@ -101,8 +143,9 @@ internal sealed class ConnectionDialog : Window
         var form = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowSpacing = 6, ColumnSpacing = 10 };
         (string Label, Control Editor)[] rows =
         [
-            ("Nazwa", name), ("Host", host), ("Port", port), ("Baza", database), ("Użytkownik", user),
-            ("Hasło", password), ("Rola", role), ("Charset", charset), ("", save),
+            ("Nazwa", name), ("Typ", kind), ("Kolor zakładek", color), ("Host", host), ("Port", port),
+            ("Baza", database), ("Użytkownik", user), ("Hasło", password), ("", askEveryTime), ("Rola", role),
+            ("Charset", charset),
         ];
         for (var i = 0; i < rows.Length; i++)
         {
@@ -118,5 +161,17 @@ internal sealed class ConnectionDialog : Window
         var buttons = Dialogs.ButtonRow();
         buttons.Children.AddRange([test, ok, cancel]);
         Content = Dialogs.Stack(form, status, buttons);
+    }
+
+    private static Control Swatch(ColorChoice? choice)
+    {
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new Border
+        {
+            Width = 14, Height = 14, CornerRadius = new Avalonia.CornerRadius(3),
+            Background = Color.TryParse(choice?.Hex, out var color) ? new SolidColorBrush(color) : Brushes.Transparent,
+        });
+        row.Children.Add(new TextBlock { Text = choice?.Label });
+        return row;
     }
 }

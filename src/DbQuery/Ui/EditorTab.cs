@@ -17,6 +17,8 @@ namespace DbQuery.Ui;
 internal sealed class EditorTab : TabItem
 {
     private readonly TextBlock _title = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _close = new() { Content = "×", Padding = new Avalonia.Thickness(5, 0), Background = Brushes.Transparent };
+    private readonly Border _frame = new() { CornerRadius = new Avalonia.CornerRadius(3), Padding = new Avalonia.Thickness(8, 2) };
     private readonly Func<IReadOnlyList<DbObject>> _objects;
     private CompletionWindow? _completion;
     private string _name;
@@ -32,6 +34,7 @@ internal sealed class EditorTab : TabItem
     public Encoding Encoding { get; private set; } = new UTF8Encoding(false);
     public bool IsDirty { get; private set; }
     public string Name_ => _name;
+    public Color? Color { get; private set; }
     public event Action? CloseRequested;
 
     protected override Type StyleKeyOverride => typeof(TabItem);
@@ -43,11 +46,11 @@ internal sealed class EditorTab : TabItem
         Editor.InstallTextMate(new FirebirdRegistryOptions(ThemeName.LightPlus))
             .SetGrammar(FirebirdRegistryOptions.Scope);
 
-        var close = new Button { Content = "×", Padding = new Avalonia.Thickness(5, 0), Background = Brushes.Transparent };
-        close.Click += (_, _) => CloseRequested?.Invoke();
+        _close.Click += (_, _) => CloseRequested?.Invoke();
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        header.Children.AddRange([_title, close]);
-        Header = header;
+        header.Children.AddRange([_title, _close]);
+        _frame.Child = header;
+        Header = _frame;
         FontSize = 14;
         Content = Editor;
         ShowTitle();
@@ -63,6 +66,21 @@ internal sealed class EditorTab : TabItem
             e.Handled = true;
             ShowCompletion();
         };
+    }
+
+    /// <summary>Marks the tab with the colour of the connected database; null removes it.</summary>
+    public void SetColor(Color? color)
+    {
+        Color = color;
+        if (color is { } value)
+        {
+            _frame.Background = new SolidColorBrush(value);
+            _title.Foreground = _close.Foreground = Brushes.White;
+            return;
+        }
+        _frame.Background = null;
+        _title.ClearValue(TextBlock.ForegroundProperty);
+        _close.ClearValue(Button.ForegroundProperty);
     }
 
     public void Load(string path)

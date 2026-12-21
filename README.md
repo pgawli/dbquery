@@ -29,11 +29,17 @@ Znaczniki `:KOLUMNA` i `:PARAMETR` trzeba przed wykonaniem zastąpić wartościa
 
 Skrypty z wieloma poleceniami i `SET TERM` uruchamia przycisk **Wykonaj skrypt** (zaznaczenie albo całość).
 
+## Typ połączenia i kolor
+
+Połączeniu można nadać typ (Development, Staging, Production) i kolor zakładek. Bez wybranego koloru obowiązuje
+kolor typu: zielony, pomarańczowy, czerwony. Po połączeniu typ widać na pasku narzędzi i w tytule okna.
+
 ## Hasła
 
 Trafiają do Windows Credential Manager, a na Linuksie do Secret Service przez `secret-tool`
 (pakiet `libsecret-tools` w Debianie i Ubuntu). Bez niego hasło nie jest zapisywane i program pyta o nie
-przy łączeniu. Plik `connections.json` (w katalogu konfiguracyjnym użytkownika) haseł nie zawiera.
+przy łączeniu. Opcja **Pytaj o hasło przy każdym połączeniu** wyłącza zapisywanie dla wybranej bazy.
+Plik `connections.json` (w katalogu konfiguracyjnym użytkownika) haseł nie zawiera.
 
 ## Ograniczenia
 

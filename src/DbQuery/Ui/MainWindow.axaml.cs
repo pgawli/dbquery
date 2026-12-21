@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Media;
 using Avalonia.Threading;
 using DbQuery.Connections;
 using DbQuery.Firebird;
@@ -13,6 +15,7 @@ public partial class MainWindow : Window
     private List<ConnectionProfile> _profiles = [];
     private bool _profilesReadable = true;
     private bool _busy;
+    private ConnectionProfile? _connected;
 
     internal FbSession? Session { get; private set; }
     internal IReadOnlyList<DbObject> Objects { get; private set; } = [];
@@ -29,6 +32,7 @@ public partial class MainWindow : Window
         (_store, _secrets) = (store, secrets);
         Choose = (message, buttons) => Dialogs.ChooseAsync(this, message, buttons);
         AskPassword = message => Dialogs.PasswordAsync(this, message);
+        Connections.ItemTemplate = new FuncDataTemplate<ConnectionProfile>((p, _) => ConnectionRow(p));
 
         ConnectButton.Click += async (_, _) => await ConnectSelectedAsync();
         Connections.DoubleTapped += async (_, _) => await ConnectSelectedAsync();
@@ -94,6 +98,9 @@ public partial class MainWindow : Window
         });
         ShowProfiles(profile.Id);
         var moved = previous is not null && !profile.SameServerAs(previous);
+        // Restyle only while it is still the same database: an edit must never relabel a live session.
+        if (_connected is { } live && live.Id == profile.Id && profile.SameServerAs(live) && profile.Database == live.Database)
+            ShowConnection(profile);
         await Task.Run(() =>
         {
             if (!_secrets.IsAvailable) return;
@@ -143,7 +150,7 @@ public partial class MainWindow : Window
             if (password is null) return;
 
             Session = await Task.Run(() => FbSession.OpenAsync(profile, password));
-            Title = $"dbquery — {profile.Name}";
+            ShowConnection(profile);
             if (stored is null && profile.SavePassword)
                 await Task.Run(() =>
                 {
@@ -179,7 +186,7 @@ public partial class MainWindow : Window
         Objects = [];
         ObjectTree.Items.Clear();
         ClearResults();
-        Title = "dbquery";
+        ShowConnection(null);
         UpdateState();
         if (session is not null) await Task.Run(async () => await session.DisposeAsync());
     }
@@ -247,6 +254,35 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
         return menu;
+    }
+
+    /// <summary>Title, badge and tab colour of the database the session is on; null when disconnected.</summary>
+    private void ShowConnection(ConnectionProfile? profile)
+    {
+        _connected = profile;
+        var kind = profile?.Kind ?? ConnectionKind.Unspecified;
+        Title = profile is null ? "dbquery"
+            : $"dbquery — {profile.Name}" + (kind == ConnectionKind.Unspecified ? "" : $" [{kind}]");
+        var color = profile is null ? null : ConnectionColors.Of(profile);
+        KindBadge.IsVisible = kind != ConnectionKind.Unspecified;
+        KindBadge.Background = color is { } value ? new SolidColorBrush(value) : Brushes.Gray;
+        KindText.Text = kind.ToString().ToUpperInvariant();
+        foreach (var tab in Tabs.Items.Cast<EditorTab>()) tab.SetColor(color);
+    }
+
+    private static Control ConnectionRow(ConnectionProfile? profile)
+    {
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        if (profile is null) return row;
+        row.Children.Add(new Border
+        {
+            Width = 5, CornerRadius = new Avalonia.CornerRadius(2),
+            Background = ConnectionColors.Of(profile) is { } color ? new SolidColorBrush(color) : Brushes.Transparent,
+        });
+        row.Children.Add(new TextBlock { Text = profile.Name });
+        if (profile.Kind != ConnectionKind.Unspecified)
+            row.Children.Add(new TextBlock { Text = profile.Kind.ToString(), Opacity = 0.55 });
+        return row;
     }
 
     /// <summary>One operation at a time; errors are shown, never left unhandled.</summary>

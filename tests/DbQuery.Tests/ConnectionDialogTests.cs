@@ -12,7 +12,7 @@ public class ConnectionDialogTests
     public Task TestButton_ReportsSuccess_ForTypedPassword() => Ui.Run(async () =>
     {
         await using var db = await TestDatabase.CreateAsync(3055);
-        var dialog = new ConnectionDialog(db.Profile(), new MemorySecrets(), true);
+        var dialog = new ConnectionDialog(db.Profile() with { SavePassword = true }, new MemorySecrets(), true);
         dialog.Show();
         Dispatcher.UIThread.RunJobs();
         dialog.GetLogicalDescendants().OfType<TextBox>().Single(t => t.PasswordChar == '●').Text = db.Password;

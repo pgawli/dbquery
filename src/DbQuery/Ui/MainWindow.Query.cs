@@ -66,6 +66,7 @@ public partial class MainWindow
     {
         var tab = new EditorTab($"Zapytanie {++_tabNumber}", () => Objects);
         tab.CloseRequested += async () => await CloseTabAsync(tab);
+        tab.SetColor(_connected is null ? null : ConnectionColors.Of(_connected));
         Tabs.Items.Add(tab);
         Tabs.SelectedItem = tab;
         return tab;
