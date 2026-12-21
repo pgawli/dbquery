@@ -10,6 +10,15 @@ internal sealed class ConnectionDialog : Window
 {
     public sealed record Result(ConnectionProfile Profile, string? Password);
 
+    // Every Firebird connection charset that the .NET provider accepts, the usual ones first.
+    internal static readonly string[] Charsets =
+    [
+        "UTF8", "WIN1250", "NONE",
+        "ASCII", "BIG_5", "DOS437", "DOS850", "DOS860", "DOS861", "DOS863", "DOS865", "EUCJ_0208", "GB_2312",
+        "ISO8859_1", "ISO8859_2", "KOI8R", "KOI8U", "KSC_5601", "SJIS_0208", "TIS620", "UNICODE_FSS",
+        "WIN1251", "WIN1252", "WIN1253", "WIN1254", "WIN1255", "WIN1256", "WIN1257",
+    ];
+
     public ConnectionDialog(ConnectionProfile? existing, ISecretStore secrets, bool secretsAvailable)
     {
         Title = existing is null ? "Nowe połączenie" : "Edycja połączenia";
@@ -32,7 +41,7 @@ internal sealed class ConnectionDialog : Window
         var role = new TextBox { Text = existing?.Role };
         var charset = new ComboBox
         {
-            ItemsSource = new[] { "UTF8", "WIN1250", "NONE" }, SelectedItem = existing?.Charset ?? "UTF8",
+            ItemsSource = Charsets, SelectedItem = existing?.Charset ?? "UTF8",
         };
         var save = new CheckBox
         {

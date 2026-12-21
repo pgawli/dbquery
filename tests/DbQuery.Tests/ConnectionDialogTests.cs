@@ -27,3 +27,18 @@ public class ConnectionDialogTests
         dialog.Close();
     });
 }
+
+public class CharsetListTests
+{
+    [Fact]
+    public async Task EveryListedCharset_Connects()
+    {
+        await using var db = await TestDatabase.CreateAsync(3055);
+        Assert.Equal(28, ConnectionDialog.Charsets.Distinct().Count());
+        foreach (var charset in ConnectionDialog.Charsets)
+        {
+            await using var session = await db.OpenSessionAsync(charset);
+            Assert.Equal("a", (await session.ExecuteAsync("select 'a' from rdb$database")).Rows[0][0]);
+        }
+    }
+}
