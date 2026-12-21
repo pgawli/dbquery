@@ -2,4 +2,27 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="DbQuery.Ui.MainWindow"
         Title="dbquery" Width="1200" Height="800">
+  <Grid ColumnDefinitions="300,4,*">
+    <Grid x:Name="Side" RowDefinitions="Auto,180,Auto,*" Margin="6">
+      <TextBlock Text="Połączenia" FontWeight="Bold" />
+      <ListBox x:Name="Connections" Grid.Row="1" Margin="0,4">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{ReflectionBinding Name}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <WrapPanel x:Name="ConnectionButtons" Grid.Row="2" ItemSpacing="4" LineSpacing="4">
+        <Button x:Name="ConnectButton" Content="Połącz" />
+        <Button x:Name="DisconnectButton" Content="Rozłącz" />
+        <Button x:Name="AddButton" Content="Dodaj" />
+        <Button x:Name="EditButton" Content="Edytuj" />
+        <Button x:Name="DeleteButton" Content="Usuń" />
+        <Button x:Name="RefreshButton" Content="Odśwież" />
+      </WrapPanel>
+      <TreeView x:Name="ObjectTree" Grid.Row="3" Margin="0,8,0,0" />
+    </Grid>
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+    <ContentControl x:Name="Workspace" Grid.Column="2" />
+  </Grid>
 </Window>

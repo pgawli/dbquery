@@ -1,8 +1,233 @@
 using Avalonia.Controls;
+using DbQuery.Connections;
+using DbQuery.Firebird;
 
 namespace DbQuery.Ui;
 
+/// <summary>Connections and the object browser.</summary>
 public partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    private readonly ProfileStore _store;
+    private readonly ISecretStore _secrets;
+    private List<ConnectionProfile> _profiles = [];
+    private bool _profilesReadable = true;
+    private bool _busy;
+
+    internal FbSession? Session { get; private set; }
+    internal IReadOnlyList<DbObject> Objects { get; private set; } = [];
+
+    // Replaced by tests; the UI shows modal dialogs.
+    internal Func<string, string[], Task<int>> Choose;
+    internal Func<string, Task<string?>> AskPassword;
+
+    public MainWindow() : this(new ProfileStore(ProfileStore.DefaultPath), SecretStores.ForCurrentOs()) { }
+
+    internal MainWindow(ProfileStore store, ISecretStore secrets)
+    {
+        InitializeComponent();
+        (_store, _secrets) = (store, secrets);
+        Choose = (message, buttons) => Dialogs.ChooseAsync(this, message, buttons);
+        AskPassword = message => Dialogs.PasswordAsync(this, message);
+
+        ConnectButton.Click += async (_, _) => await ConnectSelectedAsync();
+        Connections.DoubleTapped += async (_, _) => await ConnectSelectedAsync();
+        DisconnectButton.Click += async (_, _) => await LeaveSessionAsync();
+        AddButton.Click += async (_, _) => await EditProfileAsync(null);
+        EditButton.Click += async (_, _) =>
+        {
+            if (Selected is { } p) await EditProfileAsync(p);
+        };
+        DeleteButton.Click += async (_, _) =>
+        {
+            if (Selected is { } p && await Choose($"Usunąć połączenie „{p.Name}” wraz z zapisanym hasłem?",
+                    ["Usuń", "Anuluj"]) == 0)
+                await DeleteProfileAsync(p);
+        };
+        RefreshButton.Click += async (_, _) => await RunBusy(LoadObjectsAsync);
+        Connections.SelectionChanged += (_, _) => UpdateState();
+        Opened += async (_, _) =>
+        {
+            if (_store.Warning is { } warning) await Choose(warning, ["OK"]);
+        };
+
+        try
+        {
+            _profiles = [.. _store.Load()];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _profilesReadable = false; // never overwrite a file we could not read
+            Opened += async (_, _) => await Choose("Nie można odczytać połączeń: " + e.Message, ["OK"]);
+        }
+        ShowProfiles();
+        UpdateState();
+    }
+
+    private ConnectionProfile? Selected => Connections.SelectedItem as ConnectionProfile;
+
+    private void ShowProfiles(Guid? select = null)
+    {
+        Connections.ItemsSource = _profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Connections.SelectedItem = _profiles.FirstOrDefault(p => p.Id == select);
+    }
+
+    private async Task EditProfileAsync(ConnectionProfile? existing)
+    {
+        var available = await Task.Run(() => _secrets.IsAvailable);
+        var result = await new ConnectionDialog(existing, _secrets, available)
+            .ShowDialog<ConnectionDialog.Result?>(this);
+        if (result is not null) await SaveProfileAsync(result.Profile, result.Password);
+    }
+
+    internal Task SaveProfileAsync(ConnectionProfile profile, string? password) => RunBusy(async () =>
+    {
+        SaveProfiles([.. _profiles.Where(p => p.Id != profile.Id), profile]);
+        ShowProfiles(profile.Id);
+        await Task.Run(() =>
+        {
+            if (!_secrets.IsAvailable) return;
+            if (!profile.SavePassword) _secrets.Delete(profile.Id);
+            else if (password is not null) _secrets.Set(profile.Id, password);
+        });
+    });
+
+    internal Task DeleteProfileAsync(ConnectionProfile profile) => RunBusy(async () =>
+    {
+        // Secret first: if that fails the profile stays, so the secret is never orphaned.
+        await Task.Run(() =>
+        {
+            if (_secrets.IsAvailable) _secrets.Delete(profile.Id);
+        });
+        SaveProfiles([.. _profiles.Where(p => p.Id != profile.Id)]);
+        ShowProfiles();
+    });
+
+    private void SaveProfiles(List<ConnectionProfile> profiles)
+    {
+        if (!_profilesReadable) throw new IOException("Plik z połączeniami nie został odczytany, nie zapisuję zmian.");
+        _store.Save(profiles);
+        _profiles = profiles;
+    }
+
+    private async Task ConnectSelectedAsync()
+    {
+        if (!_busy && Selected is { } profile) await ConnectAsync(profile);
+    }
+
+    internal async Task ConnectAsync(ConnectionProfile profile)
+    {
+        if (!await LeaveSessionAsync()) return;
+        await RunBusy(async () =>
+        {
+            var stored = await Task.Run(() =>
+            {
+                if (!profile.SavePassword || !_secrets.IsAvailable) return null;
+                try { return _secrets.Get(profile.Id); }
+                catch (Exception) { return null; } // locked keyring: fall back to asking
+            });
+            var password = stored ?? await AskPassword($"Hasło użytkownika {profile.User} ({profile.Name})");
+            if (password is null) return;
+
+            Session = await Task.Run(() => FbSession.OpenAsync(profile, password));
+            Title = $"dbquery — {profile.Name}";
+            if (stored is null && profile.SavePassword)
+                await Task.Run(() =>
+                {
+                    if (_secrets.IsAvailable) _secrets.Set(profile.Id, password);
+                });
+            await LoadObjectsAsync();
+        });
+    }
+
+    /// <summary>Ends the current session, asking about an open transaction. False = stay connected.</summary>
+    internal async Task<bool> LeaveSessionAsync()
+    {
+        if (Session is null) return true;
+        if (_busy) return false;
+        if (!await ConfirmLeaveAsync()) return false;
+        await DropSessionAsync();
+        return true;
+    }
+
+    private Task<bool> ConfirmLeaveAsync() => Task.FromResult(true);
+
+    private async Task DropSessionAsync()
+    {
+        var session = Session;
+        Session = null;
+        Objects = [];
+        ObjectTree.Items.Clear();
+        Title = "dbquery";
+        UpdateState();
+        if (session is not null) await Task.Run(async () => await session.DisposeAsync());
+    }
+
+    private async Task LoadObjectsAsync()
+    {
+        if (Session is not { } session) return;
+        Objects = await Task.Run(() => session.LoadMetadataAsync());
+        ObjectTree.Items.Clear();
+        foreach (var (kind, title) in new[]
+                 {
+                     (DbObjectKind.Table, "Tabele"), (DbObjectKind.View, "Widoki"), (DbObjectKind.Procedure, "Procedury"),
+                 })
+        {
+            var objects = Objects.Where(o => o.Kind == kind).ToList();
+            var group = new TreeViewItem { Header = $"{title} ({objects.Count})", IsExpanded = kind == DbObjectKind.Table };
+            foreach (var o in objects) group.Items.Add(ObjectNode(o));
+            ObjectTree.Items.Add(group);
+        }
+    }
+
+    private TreeViewItem ObjectNode(DbObject o)
+    {
+        var node = new TreeViewItem { Header = o.Name };
+        if (o.Columns.Count > 0) node.Items.Add(new TreeViewItem()); // placeholder: columns are built on expand
+        node.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TreeViewItem.IsExpandedProperty || !node.IsExpanded || node.Tag is not null) return;
+            node.Tag = o;
+            node.Items.Clear();
+            foreach (var c in o.Columns)
+                node.Items.Add(new TreeViewItem
+                {
+                    Header = o.Kind == DbObjectKind.Procedure
+                        ? $"{(c.IsOutput ? "← " : "→ ")}{c.Name} : {c.Type}"
+                        : $"{c.Name} : {c.Type}",
+                });
+        };
+        if (o.Kind != DbObjectKind.Procedure)
+            node.DoubleTapped += (_, e) =>
+            {
+                e.Handled = true;
+                InsertSql(FbMetadata.SelectFor(o));
+            };
+        return node;
+    }
+
+    internal void InsertSql(string sql) { }
+
+    /// <summary>One operation at a time; errors are shown, never left unhandled.</summary>
+    private async Task RunBusy(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        UpdateState();
+        try { await action(); }
+        catch (Exception e) { await Choose(e.Message, ["OK"]); }
+        finally
+        {
+            _busy = false;
+            UpdateState();
+        }
+    }
+
+    private void UpdateState()
+    {
+        ConnectButton.IsEnabled = !_busy && Selected is not null;
+        DisconnectButton.IsEnabled = !_busy && Session is not null;
+        AddButton.IsEnabled = !_busy && _profilesReadable;
+        EditButton.IsEnabled = DeleteButton.IsEnabled = !_busy && _profilesReadable && Selected is not null;
+        RefreshButton.IsEnabled = !_busy && Session is not null;
+    }
 }

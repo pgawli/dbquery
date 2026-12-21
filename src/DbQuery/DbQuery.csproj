@@ -15,4 +15,7 @@
     <PackageReference Include="AvaloniaEdit.TextMate" Version="12.0.0" />
     <PackageReference Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbQuery.Tests" />
+  </ItemGroup>
 </Project>
