@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/DbQuery/DbQuery.csproj" />
+  <Project Path="tests/DbQuery.Tests/DbQuery.Tests.csproj" />
+</Solution>
