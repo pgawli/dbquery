@@ -7,6 +7,8 @@ namespace DbQuery.Tests;
 /// <summary>Temporary database on a local Firebird server; dropped on dispose.</summary>
 public sealed class TestDatabase : IAsyncDisposable
 {
+    private static string Host => Environment.GetEnvironmentVariable("DBQUERY_TEST_HOST") ?? "localhost";
+
     public required string Path { get; init; }
     public required int Port { get; init; }
     public required string Password { get; init; }
@@ -18,8 +20,10 @@ public sealed class TestDatabase : IAsyncDisposable
             ?? throw new InvalidOperationException("Set KANTOR_TEST_FB_PASSWORD (SYSDBA password of the local servers).");
         var dir = Environment.GetEnvironmentVariable("DBQUERY_TEST_DIR")
             ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "dbquery-tests");
-        Directory.CreateDirectory(dir);
-        var path = System.IO.Path.Combine(dir, Guid.NewGuid().ToString("N") + ".fdb");
+        // DBQUERY_TEST_HOST points the tests at servers on another machine (e.g. Windows seen from WSL);
+        // DBQUERY_TEST_DIR is then a folder on that machine.
+        if (Host == "localhost") Directory.CreateDirectory(dir);
+        var path = dir + (dir.Contains('\\') ? "\\" : "/") + Guid.NewGuid().ToString("N") + ".fdb";
 
         var db = new TestDatabase
         {
@@ -28,7 +32,7 @@ public sealed class TestDatabase : IAsyncDisposable
             Password = password,
             ConnectionString = new FbConnectionStringBuilder
             {
-                DataSource = "localhost",
+                DataSource = Host,
                 Port = port,
                 Database = path,
                 UserID = "SYSDBA",
@@ -54,7 +58,7 @@ public sealed class TestDatabase : IAsyncDisposable
     }
 
     public ConnectionProfile Profile(string charset = "UTF8") =>
-        new(Guid.NewGuid(), "test", "localhost", Port, Path, "SYSDBA", "", charset, false);
+        new(Guid.NewGuid(), "test", Host, Port, Path, "SYSDBA", "", charset, false);
 
     public Task<FbSession> OpenSessionAsync(string charset = "UTF8") => FbSession.OpenAsync(Profile(charset), Password);
 
