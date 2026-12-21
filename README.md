@@ -24,7 +24,8 @@ Samodzielne wydanie (nie wymaga .NET na docelowym komputerze):
 | Ctrl+C (w wynikach) | kopiuj zaznaczone wiersze |
 
 Prawy przycisk na tabeli lub widoku wstawia do edytora skrypt `SELECT`, `INSERT`, `UPDATE` albo `DELETE`.
-Znaczniki `:KOLUMNA` trzeba przed wykonaniem zastąpić wartościami.
+Dla procedury można wstawić wywołanie przez `SELECT` (gdy coś zwraca) albo `EXECUTE PROCEDURE`.
+Znaczniki `:KOLUMNA` i `:PARAMETR` trzeba przed wykonaniem zastąpić wartościami.
 
 Skrypty z wieloma poleceniami i `SET TERM` uruchamia przycisk **Wykonaj skrypt** (zaznaczenie albo całość).
 

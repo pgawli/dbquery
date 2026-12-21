@@ -8,7 +8,7 @@ public enum DbObjectKind { Table, View, Procedure }
 /// <summary>A table or view column, or a procedure parameter (<c>IsOutput</c> for RETURNS).</summary>
 public record DbColumn(string Name, string Type, bool IsOutput, bool IsKey = false, bool IsComputed = false);
 
-public enum SqlTemplate { Select, Insert, Update, Delete }
+public enum SqlTemplate { Select, Insert, Update, Delete, Execute }
 
 public record DbObject(DbObjectKind Kind, string Name, IReadOnlyList<DbColumn> Columns);
 
@@ -48,6 +48,15 @@ public static partial class FbMetadata
         static string Name(DbColumn c) => Quote(c.Name);
         static string Assign(DbColumn c) => $"{Name(c)} = :{Name(c)}";
 
+        if (o.Kind == DbObjectKind.Procedure)
+        {
+            var inputs = o.Columns.Where(c => !c.IsOutput).Select(c => ":" + Name(c)).ToList();
+            var call = inputs.Count == 0 ? table : $"{table}({string.Join(", ", inputs)})";
+            return template == SqlTemplate.Select
+                ? $"SELECT {string.Join(", ", o.Columns.Where(c => c.IsOutput).Select(Name))}\nFROM {call}"
+                : $"EXECUTE PROCEDURE {call}";
+        }
+
         var match = keys.Count > 0 ? keys : writable.Where(c => !c.Type.StartsWith("BLOB")).ToList();
         var where = "WHERE " + (match.Count > 0 ? string.Join("\n  AND ", match.Select(Assign)) : ":WARUNEK");
         var set = writable.Where(c => !c.IsKey).ToList();
@@ -59,7 +68,8 @@ public static partial class FbMetadata
             SqlTemplate.Insert => $"INSERT INTO {table} ({string.Join(", ", writable.Select(Name))})\n" +
                                   $"VALUES ({string.Join(", ", writable.Select(c => ":" + Name(c)))})",
             SqlTemplate.Update => $"UPDATE {table}\nSET {string.Join(",\n    ", set.Select(Assign))}\n{where}",
-            _ => $"DELETE FROM {table}\n{where}",
+            SqlTemplate.Delete => $"DELETE FROM {table}\n{where}",
+            _ => throw new ArgumentOutOfRangeException(nameof(template), template, "Tylko dla procedur."),
         };
     }
 

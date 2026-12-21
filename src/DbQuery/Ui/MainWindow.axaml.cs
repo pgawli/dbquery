@@ -218,24 +218,31 @@ public partial class MainWindow : Window
                         : $"{c.Name} : {c.Type}",
                 });
         };
+        node.ContextMenu = ScriptMenu(o);
         if (o.Kind != DbObjectKind.Procedure)
-        {
             node.DoubleTapped += (_, e) =>
             {
                 e.Handled = true;
                 InsertSql(FbMetadata.SelectFor(o));
             };
-            node.ContextMenu = ScriptMenu(o);
-        }
         return node;
     }
 
     private ContextMenu ScriptMenu(DbObject o)
     {
         var menu = new ContextMenu();
-        foreach (var template in Enum.GetValues<SqlTemplate>())
+        var procedure = o.Kind == DbObjectKind.Procedure;
+        SqlTemplate[] templates = procedure
+            ? [SqlTemplate.Select, SqlTemplate.Execute]
+            : [SqlTemplate.Select, SqlTemplate.Insert, SqlTemplate.Update, SqlTemplate.Delete];
+        foreach (var template in templates)
         {
-            var item = new MenuItem { Header = "Skrypt " + template.ToString().ToUpperInvariant() };
+            var item = new MenuItem
+            {
+                Header = "Skrypt " + (template == SqlTemplate.Execute ? "EXECUTE PROCEDURE" : template.ToString().ToUpperInvariant()),
+                // a procedure that returns nothing has nothing to select
+                IsEnabled = !(procedure && template == SqlTemplate.Select && !o.Columns.Any(c => c.IsOutput)),
+            };
             item.Click += (_, _) => InsertSql(FbMetadata.Script(o, template));
             menu.Items.Add(item);
         }

@@ -49,6 +49,47 @@ public class SqlTemplateTests
     }
 
     [Fact]
+    public void Procedure_SelectAndExecute_PassInputs()
+    {
+        var proc = new DbObject(DbObjectKind.Procedure, "LICZ",
+        [
+            new("A", "INTEGER", false), new("B", "DATE", false),
+            new("ILE", "INTEGER", true), new("Opis", "VARCHAR(9)", true),
+        ]);
+        Assert.Equal("SELECT ILE, \"Opis\"\nFROM LICZ(:A, :B)", Sql(proc, SqlTemplate.Select));
+        Assert.Equal("EXECUTE PROCEDURE LICZ(:A, :B)", Sql(proc, SqlTemplate.Execute));
+    }
+
+    [Fact]
+    public void Procedure_WithoutInputs_HasNoParentheses()
+    {
+        var proc = new DbObject(DbObjectKind.Procedure, "P", [new("R", "INTEGER", true)]);
+        Assert.Equal("SELECT R\nFROM P", Sql(proc, SqlTemplate.Select));
+        Assert.Equal("EXECUTE PROCEDURE P", Sql(proc, SqlTemplate.Execute));
+    }
+
+    [Fact]
+    public async Task GeneratedProcedureCalls_RunOnTheServer()
+    {
+        await using var db = await TestDatabase.CreateAsync(3055, "UTF8",
+            "create procedure dwa (a integer) returns (b integer) as begin b = a * 2; suspend; end",
+            "create procedure bez returns (r integer) as begin r = 7; suspend; end",
+            "create procedure nic as begin end");
+        await using var s = await db.OpenSessionAsync();
+        var procs = (await s.LoadMetadataAsync(TestContext.Current.CancellationToken)).ToDictionary(o => o.Name);
+
+        async Task<object?> Run(string name, SqlTemplate template, string value = "21") =>
+            (await s.ExecuteAsync(FbMetadata.Script(procs[name], template).Replace(":A", value))).Rows.SingleOrDefault()?[0];
+
+        Assert.Equal(42, await Run("DWA", SqlTemplate.Select));
+        Assert.Equal(42, await Run("DWA", SqlTemplate.Execute));
+        Assert.Equal(7, await Run("BEZ", SqlTemplate.Select));
+        Assert.Equal(7, await Run("BEZ", SqlTemplate.Execute));
+        Assert.Null(await Run("NIC", SqlTemplate.Execute));
+        await Assert.ThrowsAsync<FbException>(() => Run("DWA", SqlTemplate.Execute, ":A")); // unedited marker
+    }
+
+    [Fact]
     public async Task Metadata_MarksKeyAndComputedColumns_AndUneditedScriptsCannotRun()
     {
         await using var db = await TestDatabase.CreateAsync(3055, "UTF8",
@@ -71,7 +112,8 @@ public class SqlTemplateTests
     {
         await using var db = await TestDatabase.CreateAsync(3055, "UTF8",
             "create table klient (id integer not null primary key)", "create view v_klient as select id from klient",
-            "create procedure p as begin end");
+            "create procedure p as begin end",
+            "create procedure q (a integer) returns (r integer) as begin r = a; suspend; end");
         await using var ui = new Ui();
         var window = ui.Window();
         window.AskPassword = _ => Task.FromResult<string?>(db.Password);
@@ -82,7 +124,14 @@ public class SqlTemplateTests
         var menu = Node(0).ContextMenu!.Items.Cast<MenuItem>().ToList();
         Assert.Equal(["Skrypt SELECT", "Skrypt INSERT", "Skrypt UPDATE", "Skrypt DELETE"], menu.Select(m => (string)m.Header!));
         Assert.NotNull(Node(1).ContextMenu);
-        Assert.Null(Node(2).ContextMenu);
+        List<MenuItem> ProcedureMenu(int index) =>
+            ((TreeViewItem)groups[2].Items[index]!).ContextMenu!.Items.Cast<MenuItem>().ToList();
+        Assert.Equal(["Skrypt SELECT", "Skrypt EXECUTE PROCEDURE"], ProcedureMenu(1).Select(m => (string)m.Header!));
+        Assert.All(ProcedureMenu(1), m => Assert.True(m.IsEnabled));
+        Assert.False(ProcedureMenu(0)[0].IsEnabled); // P returns nothing, so there is nothing to select
+        Assert.True(ProcedureMenu(0)[1].IsEnabled);
+        ProcedureMenu(1)[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.Equal("EXECUTE PROCEDURE Q(:A)", window.CurrentTab.Editor.SelectedText);
 
         menu[3].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Assert.Equal("DELETE FROM KLIENT\nWHERE ID = :ID", window.CurrentTab.Editor.SelectedText.ReplaceLineEndings("\n"));
