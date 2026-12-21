@@ -1,3 +1,5 @@
+using DbQuery.Connections;
+using DbQuery.Firebird;
 using FirebirdSql.Data.FirebirdClient;
 
 namespace DbQuery.Tests;
@@ -50,6 +52,11 @@ public sealed class TestDatabase : IAsyncDisposable
         }
         return db;
     }
+
+    public ConnectionProfile Profile(string charset = "UTF8") =>
+        new(Guid.NewGuid(), "test", "localhost", Port, Path, "SYSDBA", "", charset, false);
+
+    public Task<FbSession> OpenSessionAsync(string charset = "UTF8") => FbSession.OpenAsync(Profile(charset), Password);
 
     public async ValueTask DisposeAsync()
     {
