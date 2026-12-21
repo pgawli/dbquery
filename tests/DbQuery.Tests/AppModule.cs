@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using DbQuery.Firebird;
 
+
 namespace DbQuery.Tests;
 
 internal static class AppModule
