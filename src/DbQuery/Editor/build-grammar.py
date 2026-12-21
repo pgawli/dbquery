@@ -1,0 +1,130 @@
+"""Generates firebird.tmLanguage.json. Edit the word lists here, not the JSON.
+
+Run from the repository root:  python src/DbQuery/Editor/build-grammar.py
+Reserved words follow the "Reserved Words and Keywords" appendix of the Firebird 5.0 Language Reference.
+"""
+import json
+
+start = r"(?<![\p{L}\p{N}_$])"
+end = r"(?![\p{L}\p{N}_$])"
+ident = r'(?:"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_$]*)'
+
+def words(text):
+    # longest first, so no word is cut short by its own prefix
+    return "|".join(w.replace("$", r"\$") for w in sorted(set(text.split()), key=lambda w: (-len(w), w)))
+
+def word_rule(text, scope, after=""):
+    return {"match": f"(?i){start}(?:{words(text)}){end}{after}", "name": scope + ".firebird"}
+
+control = """BEGIN BREAK CASE CONTINUE DO ELSE END EXCEPTION EXIT FOR IF LEAVE RETURN SUSPEND THEN WHEN WHILE"""
+
+keywords = """ACTIVE ADD ADMIN AFTER ALL ALTER ALWAYS AND ANY AS ASC ASCENDING AT AUTONOMOUS BEFORE BETWEEN BLOCK BODY BOTH BY
+CALLER CASCADE CHECK CLOSE COLLATE COLLATION COLUMN COMMENT COMMIT COMMITTED COMMON COMPUTED CONNECT CONSISTENCY
+CONSTRAINT CONTAINING CREATE CROSS CURRENT CURSOR DATABASE DAY DECLARE DEFAULT DEFINER DELETE DESC DESCENDING
+DETERMINISTIC DIFFERENCE DISABLE DISCONNECT DISTINCT DOMAIN DROP ENABLE ENCRYPT ENGINE ENTRY_POINT ESCAPE EXCLUDE
+EXECUTE EXISTS EXTERNAL FETCH FILTER FIRST FOLLOWING FOREIGN FREE_IT FROM FULL FUNCTION GENERATED GENERATOR GLOBAL
+GRANT GRANTED GROUP HAVING HOUR IDENTITY IN INACTIVE INCLUDE INCREMENT INDEX INNER INPUT_TYPE INSENSITIVE INSERT INTO
+INVOKER IS ISOLATION JOIN LAST LATERAL LEADING LEFT LIKE LIMBO LINGER LOCAL LOCK LONG MANUAL MAPPING MATCHED MATCHING
+MERGE MINUTE MODULE_NAME MONTH NATURAL NEXT NO NOT NULLS OF OFFSET ON ONLY OPEN OPTION OR ORDER OUTER OUTPUT_TYPE OVER
+OVERRIDING PACKAGE PAGES PAGE_SIZE PARAMETER PARTITION PLAN PLUGIN POOL POSITION POST_EVENT PRECEDING PRESERVE PRIMARY
+PRIVILEGE PRIVILEGES PROCEDURE PROTECTED PUBLICATION RANGE READ RECORD_VERSION RECREATE RECURSIVE REFERENCES RELEASE
+RESERVING RESET RESTART RESTRICT RETAIN RETURNING RETURNING_VALUES RETURNS REVOKE RIGHT ROLE ROLLBACK ROW ROWS
+SAVEPOINT SCHEMA SCROLL SECOND SECURITY SEGMENT SELECT SENSITIVE SEQUENCE SERVERWIDE SESSION SET SHADOW SHARED SIMILAR
+SINGULAR SKIP SNAPSHOT SOME SORT SQL STABILITY START STARTING STARTS STATEMENT STATISTICS SYSTEM TABLE TEMPORARY TIES
+TIMEOUT TIMEZONE_HOUR TIMEZONE_MINUTE TO TRAILING TRANSACTION TRIGGER TRUSTED UNBOUNDED UNCOMMITTED UNDO UNION UNIQUE
+UPDATE USING VALUE VALUES VARIABLE VIEW WAIT WHERE WINDOW WITH WITHOUT WORK WRITE YEAR"""
+
+types = """BIGINT BINARY BLOB BOOLEAN CHAR CHARACTER CSTRING DATE DEC DECFLOAT DECIMAL DOUBLE FLOAT INT INT128 INTEGER NATIONAL
+NCHAR NUMERIC PRECISION REAL SMALLINT SUB_TYPE TIME TIMESTAMP VARBINARY VARCHAR VARYING ZONE"""
+
+# Only coloured when followed by "(", so a column called UPPER or a LEFT JOIN is left alone.
+functions = """ABS ACOS ACOSH ASCII_CHAR ASCII_VAL ASIN ASINH ATAN ATAN2 ATANH AVG BASE64_DECODE BASE64_ENCODE BIN_AND
+BIN_NOT BIN_OR BIN_SHL BIN_SHR BIN_XOR BIT_LENGTH BLOB_APPEND CAST CEIL CEILING CHARACTER_LENGTH CHAR_LENGTH CHAR_TO_UUID
+COALESCE COMPARE_DECFLOAT CORR COS COSH COT COUNT COVAR_POP COVAR_SAMP CRYPT_HASH CUME_DIST DATEADD DATEDIFF DECODE DECRYPT
+DENSE_RANK ENCRYPT EXP EXTRACT FIRST_DAY FIRST_VALUE FLOOR GEN_ID GEN_UUID HASH HEX_DECODE HEX_ENCODE IIF LAG LAST_DAY
+LAST_VALUE LEAD LEFT LIST LN LOG LOG10 LOWER LPAD MAKE_DBKEY MAX MAXVALUE MIN MINVALUE MOD NORMALIZE_DECFLOAT NTH_VALUE
+NTILE NULLIF OCTET_LENGTH OVERLAY PERCENT_RANK PI POSITION POWER QUANTIZE RAND RANK RDB$GET_CONTEXT RDB$SET_CONTEXT
+REGR_AVGX REGR_AVGY REGR_COUNT REGR_INTERCEPT REGR_R2 REGR_SLOPE REGR_SXX REGR_SXY REGR_SYY REPLACE REVERSE RIGHT ROUND
+ROW_NUMBER RPAD RSA_DECRYPT RSA_ENCRYPT RSA_PRIVATE RSA_PUBLIC RSA_SIGN_HASH RSA_VERIFY_HASH SIGN SIN SINH SQRT
+STDDEV_POP STDDEV_SAMP SUBSTRING SUM TAN TANH TOTALORDER TRIM TRUNC UNICODE_CHAR UNICODE_VAL UPPER UUID_TO_CHAR VAR_POP
+VAR_SAMP"""
+
+context = """CURRENT_CONNECTION CURRENT_DATE CURRENT_ROLE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_TRANSACTION CURRENT_USER
+DELETING GDSCODE INSERTING LOCALTIME LOCALTIMESTAMP RESETTING ROW_COUNT SQLCODE SQLSTATE UPDATING USER"""
+
+def quoted(begin, finish, scope, inner=None):
+    rule = {"begin": begin, "end": finish, "name": scope + ".firebird"}
+    if inner:
+        rule["patterns"] = [{"match": inner, "name": "constant.character.escape.firebird"}]
+    return rule
+
+strings = [
+    # q'{...}' and friends (Firebird 3+): brackets close with their pair, any other delimiter with itself
+    *[quoted(rf"(?i){start}q'{o}", rf"{c}'", "string.quoted.other")
+      for o, c in ((r"\{", r"\}"), (r"\(", r"\)"), (r"\[", r"\]"), ("<", ">"))],
+    quoted(rf"(?i){start}q'([^\s{{(\[<])", r"\1'", "string.quoted.other"),
+    {"match": rf"(?i){start}(?:x|_[A-Za-z0-9_]+)(?=')", "name": "storage.type.string.firebird"},
+    quoted("'", "'(?!')", "string.quoted.single", "''"),
+]
+
+grammar = {
+    "information_for_contributors": "Generated by build-grammar.py in this folder. Do not edit by hand.",
+    "name": "Firebird SQL",
+    "scopeName": "source.firebird",
+    "fileTypes": ["sql"],
+    "patterns": [{"include": "#" + n} for n in (
+        "comments", "strings", "parameters", "quoted", "members", "directives", "declarations", "words", "numbers",
+        "operators", "identifiers")],
+    "repository": {
+        "comments": {"patterns": [
+            {"match": "--.*$", "name": "comment.line.double-dash.firebird"},
+            quoted(r"/\*", r"\*/", "comment.block"),
+        ]},
+        "strings": {"patterns": strings},
+        "parameters": {"patterns": [
+            {"match": rf":{ident}|\?", "name": "variable.parameter.firebird"},
+        ]},
+        "quoted": quoted('"', '"(?!")', "variable.other.quoted", '""'),
+        # after a dot comes a column name, even when it is spelled like a keyword (new.data, k.type)
+        "members": {"match": r"(?<=\.)(?!(?:rdb|RDB)\$)[\p{L}_][\p{L}\p{N}_$]*"},
+        "directives": {
+            "match": rf"(?i)^\s*(set\s+term){end}\s*(\S+)?",
+            "captures": {"1": {"name": "keyword.other.directive.firebird"},
+                         "2": {"name": "punctuation.terminator.firebird"}},
+        },
+        "declarations": {
+            "match": rf"(?i){start}(create\s+or\s+alter|create|alter|recreate|drop){end}\s+"
+                     rf"((?:(?:unique|asc|ascending|desc|descending|global\s+temporary){end}\s+)*)"
+                     rf"(procedure|function|trigger|view|table|package\s+body|package|sequence|generator|domain|index|exception|role)"
+                     rf"{end}\s+({ident})",
+            "captures": {"1": {"name": "keyword.other.firebird"}, "2": {"name": "keyword.other.firebird"},
+                         "3": {"name": "keyword.other.firebird"}, "4": {"name": "entity.name.function.firebird"}},
+        },
+        "words": {"patterns": [
+            word_rule(functions, "support.function", r"(?=\s*\()"),
+            word_rule(context, "constant.language.context"),  # variable.* is near black in the light theme
+            {"match": rf"(?i){start}(?:new|old)(?=\s*\.)", "name": "constant.language.context.firebird"},
+            word_rule("NULL TRUE FALSE UNKNOWN", "constant.language"),
+            {"match": rf"(?i){start}(?:rdb|mon|sec)\$[\p{{L}}\p{{N}}_$]*", "name": "support.type.firebird"},
+            word_rule(control, "keyword.control"),
+            word_rule(types, "storage.type"),
+            word_rule(keywords, "keyword.other"),
+            # not reserved, so keywords only inside their phrase: elsewhere they are column names
+            {"match": rf"(?i)(?<=primary |foreign )key{end}", "name": "keyword.other.firebird"},
+            {"match": rf"(?i)(?<=isolation )level{end}", "name": "keyword.other.firebird"},
+            {"match": rf"(?i){start}type(?=\s+of{end})", "name": "keyword.other.firebird"},
+        ]},
+        "numbers": {"match": rf"{start}(?:0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?){end}",
+                    "name": "constant.numeric.firebird"},
+        "operators": {"patterns": [
+            {"match": r"<>|!=|~=|\^=|<=|>=|\|\||[=<>+\-*/]", "name": "keyword.operator.firebird"},
+            {"match": r"\^|;", "name": "punctuation.terminator.firebird"},
+        ]},
+        # consumes whole words, so that nothing matches inside one
+        "identifiers": {"match": r"[\p{L}_][\p{L}\p{N}_$]*"},
+    },
+}
+
+with open("src/DbQuery/Editor/firebird.tmLanguage.json", "w", encoding="utf-8", newline="\n") as f:
+    json.dump(grammar, f, ensure_ascii=False, indent=2)
+    f.write("\n")

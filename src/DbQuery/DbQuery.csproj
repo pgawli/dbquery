@@ -16,6 +16,9 @@
     <PackageReference Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Editor\firebird.tmLanguage.json" LogicalName="firebird.tmLanguage.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="DbQuery.Tests" />
   </ItemGroup>
 </Project>

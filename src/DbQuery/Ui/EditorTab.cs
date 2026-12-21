@@ -40,8 +40,8 @@ internal sealed class EditorTab : TabItem
     {
         (_name, _objects) = (name, objects);
 
-        var options = new RegistryOptions(ThemeName.LightPlus);
-        Editor.InstallTextMate(options).SetGrammar(options.GetScopeByLanguageId("sql"));
+        Editor.InstallTextMate(new FirebirdRegistryOptions(ThemeName.LightPlus))
+            .SetGrammar(FirebirdRegistryOptions.Scope);
 
         var close = new Button { Content = "×", Padding = new Avalonia.Thickness(5, 0), Background = Brushes.Transparent };
         close.Click += (_, _) => CloseRequested?.Invoke();
