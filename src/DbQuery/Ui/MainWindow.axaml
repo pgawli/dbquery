@@ -29,7 +29,7 @@
         <Button x:Name="OpenButton" Content="Otwórz…" />
         <Button x:Name="SaveButton" Content="Zapisz" ToolTip.Tip="Ctrl+S" />
         <Button x:Name="RunButton" Content="▶ Wykonaj" ToolTip.Tip="F9 lub Ctrl+Enter: zaznaczenie albo całość" />
-        <Button x:Name="ScriptButton" Content="Wykonaj skrypt" />
+        <Button x:Name="ScriptButton" Content="Wykonaj skrypt" ToolTip.Tip="Wiele poleceń: zaznaczenie albo całość" />
         <Button x:Name="CancelButton" Content="Przerwij" />
         <Button x:Name="CommitButton" Content="Commit" />
         <Button x:Name="RollbackButton" Content="Rollback" />

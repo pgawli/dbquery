@@ -16,6 +16,10 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public static async Task<TestDatabase> CreateAsync(int port, string charset = "UTF8", params string[] schemaSql)
     {
+        // Opt-in: these tests have twice brought down a local Firebird 2.0.7 SuperServer.
+        if (port == 3050 && Environment.GetEnvironmentVariable("DBQUERY_TEST_FB2") != "1")
+            Assert.Skip("Set DBQUERY_TEST_FB2=1 to test against Firebird 2.0 on port 3050 (it can crash that server).");
+
         var password = Environment.GetEnvironmentVariable("KANTOR_TEST_FB_PASSWORD")
             ?? throw new InvalidOperationException("Set KANTOR_TEST_FB_PASSWORD (SYSDBA password of the local servers).");
         var dir = Environment.GetEnvironmentVariable("DBQUERY_TEST_DIR")

@@ -8,7 +8,7 @@ namespace DbQuery.Tests;
 
 public sealed class MemorySecrets : ISecretStore
 {
-    public readonly Dictionary<Guid, string> Saved = [];
+    public Dictionary<Guid, string> Saved { get; } = [];
     public bool IsAvailable => true;
     public void Set(Guid id, string password) => Saved[id] = password;
     public string? Get(Guid id) => Saved.GetValueOrDefault(id);

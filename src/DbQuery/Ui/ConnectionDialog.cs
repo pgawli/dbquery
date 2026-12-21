@@ -60,6 +60,11 @@ internal sealed class ConnectionDialog : Window
         test.Click += async (_, _) =>
         {
             if (Read() is not { } profile) return;
+            if (string.IsNullOrEmpty(password.Text) && existing is not null && !profile.SameServerAs(existing))
+            {
+                status.Text = "Wpisz hasło — adres serwera się zmienił.";
+                return;
+            }
             test.IsEnabled = false;
             status.Text = "Łączenie…";
             try

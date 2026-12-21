@@ -133,7 +133,7 @@ public partial class MainWindow
     {
         if (_busy) return;
         var editor = CurrentTab.Editor;
-        var sql = !script && editor.SelectionLength > 0 ? editor.SelectedText : editor.Text;
+        var sql = editor.SelectionLength > 0 ? editor.SelectedText : editor.Text;
         if (string.IsNullOrWhiteSpace(sql)) return;
         if (Session is not { } session)
         {
@@ -207,16 +207,21 @@ public partial class MainWindow
 
     private async Task HandleLostConnectionAsync()
     {
-        if (Session is not { IsBroken: true }) return;
+        if (Session is not { IsBroken: true } session) return;
         await DropSessionAsync();
-        await Choose("Połączenie z serwerem zostało zerwane. Niezatwierdzone zmiany przepadły.", ["OK"]);
+        await Choose("Połączenie z serwerem zostało zerwane. " + (session.CommitInDoubt
+            ? "Nie wiadomo, czy zmiany zostały zatwierdzone. Sprawdź dane po ponownym połączeniu."
+            : "Niezatwierdzone zmiany przepadły."), ["OK"]);
     }
 
     private async Task CancelAsync()
     {
         if (_running is not { } running || Session is not { CanCancel: true } session) return;
-        running.Cancel();
-        try { await Task.Run(session.Cancel); }
+        try
+        {
+            running.Cancel(); // stops a script between statements
+            await Task.Run(session.Cancel); // interrupts the server
+        }
         catch (Exception e) { Log("Nie udało się przerwać: " + e.Message); }
     }
 
@@ -253,6 +258,12 @@ public partial class MainWindow
         Results.Columns.Clear();
         _rows = [];
         MoreButton.IsVisible = false;
+    }
+
+    private void OnUnhandled(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        Log("Nieoczekiwany błąd: " + e.Exception.Message);
     }
 
     private void Log(string message)
@@ -293,8 +304,9 @@ public partial class MainWindow
         catch (Exception e)
         {
             Log("Błąd: " + e.Message);
-            await Choose("Nie udało się zakończyć transakcji:\n" + e.Message, ["OK"]);
-            return false;
+            if (session.IsBroken) return false; // reported below as a lost connection
+            return await Choose("Nie udało się zakończyć transakcji:\n" + e.Message,
+                ["Zostań", "Rozłącz bez zatwierdzania (zmiany przepadną)"]) == 1;
         }
         finally
         {

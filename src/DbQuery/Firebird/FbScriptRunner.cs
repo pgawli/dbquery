@@ -39,14 +39,7 @@ public static class FbScriptRunner
                     case SqlStatementType.DropDatabase:
                     case SqlStatementType.SetTransaction:
                         throw new NotSupportedException("To polecenie nie jest obsługiwane w skrypcie.");
-                    case SqlStatementType.Commit:
-                        await session.CommitAsync();
-                        break;
-                    case SqlStatementType.Rollback when !statement.Text.Contains("SAVEPOINT", StringComparison.OrdinalIgnoreCase)
-                                                        && !statement.Text.Contains(" TO ", StringComparison.OrdinalIgnoreCase):
-                        await session.RollbackAsync();
-                        break;
-                    default:
+                    default: // ExecuteAsync itself handles COMMIT and ROLLBACK
                         await session.ExecuteAsync(statement.Text, ct);
                         break;
                 }

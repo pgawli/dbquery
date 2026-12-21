@@ -66,6 +66,17 @@ public sealed partial class FbSession
         "f.rdb$field_type, coalesce(f.rdb$field_sub_type, 0), coalesce(f.rdb$character_length, f.rdb$field_length), " +
         "coalesce(f.rdb$field_precision, 0), coalesce(f.rdb$field_scale, 0)";
 
+    /// <summary>The database's default character set; NONE means bytes are stored as the client sends them.</summary>
+    public async Task<string> DatabaseCharsetAsync(CancellationToken ct = default)
+    {
+        await using var connection = new FbConnection(ConnectionString(Profile, Password));
+        await connection.OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var rows = await ReadAsync(connection, transaction,
+            "select coalesce(trim(rdb$character_set_name), 'NONE') from rdb$database", ct);
+        return (string)rows[0][0];
+    }
+
     /// <summary>User tables, views and procedures. Read through its own short-lived connection, because the
     /// provider allows one transaction per connection and the user's may be open.</summary>
     public async Task<IReadOnlyList<DbObject>> LoadMetadataAsync(CancellationToken ct = default)

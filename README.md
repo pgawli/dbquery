@@ -23,7 +23,7 @@ Samodzielne wydanie (nie wymaga .NET na docelowym komputerze):
 | Ctrl+S | zapisz zakładkę |
 | Ctrl+C (w wynikach) | kopiuj zaznaczone wiersze |
 
-Skrypty z wieloma poleceniami i `SET TERM` uruchamia przycisk **Wykonaj skrypt**.
+Skrypty z wieloma poleceniami i `SET TERM` uruchamia przycisk **Wykonaj skrypt** (zaznaczenie albo całość).
 
 ## Hasła
 
@@ -35,13 +35,15 @@ przy łączeniu. Plik `connections.json` (w katalogu konfiguracyjnym użytkownik
 
 - Firebird 2.0 nie szyfruje transmisji i nie pozwala przerwać zapytania (przycisk **Przerwij** jest nieaktywny).
 - Wyniki są tylko do odczytu.
+- Skrypt z `SAVEPOINT` jest odrzucany w całości; to polecenie wykonuj pojedynczo (F9).
 - Po DDL (np. `create table`) trzeba zrobić Commit, zanim nowy obiekt będzie można wypełnić danymi.
 
 ## Testy
 
     dotnet test
 
-Potrzebują serwerów Firebird na portach 3050 (2.x) i 3055 (5.x) oraz zmiennej `KANTOR_TEST_FB_PASSWORD`
+Potrzebują serwera Firebird 5 na porcie 3055 oraz zmiennej `KANTOR_TEST_FB_PASSWORD`
 (hasło SYSDBA). Tworzą i usuwają tymczasowe bazy w `%ProgramData%\dbquery-tests`.
 `DBQUERY_TEST_HOST` i `DBQUERY_TEST_DIR` wskazują serwer na innej maszynie i katalog na nim.
-Testy działają po kolei: równoległe tworzenie i usuwanie baz potrafiło wywrócić serwer 2.0.7.
+Testy na Firebirdzie 2.x (port 3050) są domyślnie pomijane i włącza je `DBQUERY_TEST_FB2=1`.
+**Uwaga:** dwukrotnie wywróciły lokalny serwer 2.0.7, więc nie włączaj tego na serwerze, z którego ktoś korzysta.

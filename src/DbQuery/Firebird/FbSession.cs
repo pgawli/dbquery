@@ -31,6 +31,9 @@ public sealed partial class FbSession : IAsyncDisposable
     public bool InTransaction => _transaction is not null;
     public bool IsBroken { get; private set; }
     public bool CanCancel { get; }
+
+    /// <summary>The connection died during a commit: the server may or may not have committed.</summary>
+    public bool CommitInDoubt { get; private set; }
     public bool HasMore => _nextRow is not null;
 
     internal static string ConnectionString(ConnectionProfile p, string password)
@@ -63,9 +66,32 @@ public sealed partial class FbSession : IAsyncDisposable
     private ConnectionProfile Profile { get; init; } = null!;
     private string Password { get; init; } = "";
 
+    [GeneratedRegex(@"--[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex Comments();
+
+    [GeneratedRegex(@"^\s*(commit|rollback)(\s+work)?(\s+retain(\s+snapshot)?)?[\s;]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex EndsTransaction();
+
+    [GeneratedRegex(@"^\s*set\s+transaction\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SetsTransaction();
+
+    /// <summary>Runs one statement. <paramref name="ct"/> is only checked between provider calls;
+    /// <see cref="Cancel"/> is what interrupts the server.</summary>
     public async Task<ExecuteResult> ExecuteAsync(string sql, CancellationToken ct = default)
     {
         var watch = Stopwatch.StartNew();
+        ct.ThrowIfCancellationRequested();
+
+        // Sent as DSQL these would end the transaction behind our back and leave a dead handle.
+        var bare = Comments().Replace(sql, " ");
+        if (SetsTransaction().IsMatch(bare))
+            throw new NotSupportedException("SET TRANSACTION nie jest obsługiwane: transakcją zarządza program.");
+        if (EndsTransaction().Match(bare) is { Success: true } end)
+        {
+            await (end.Groups[1].Value.Equals("commit", StringComparison.OrdinalIgnoreCase) ? CommitAsync() : RollbackAsync());
+            return new ExecuteResult([], [], false, -1, watch.Elapsed);
+        }
+
         await CloseReaderAsync();
         return await Guarded(async () =>
         {
@@ -73,9 +99,9 @@ public sealed partial class FbSession : IAsyncDisposable
             {
                 TransactionBehavior = FbTransactionBehavior.ReadCommitted | FbTransactionBehavior.RecVersion |
                                       FbTransactionBehavior.NoWait | FbTransactionBehavior.Write,
-            }, ct);
+            });
             _command = new FbCommand(sql.TrimEnd(';', ' ', '\t', '\r', '\n'), _connection, _transaction);
-            _reader = await _command.ExecuteReaderAsync(ct);
+            _reader = await _command.ExecuteReaderAsync();
 
             var columns = Enumerable.Range(0, _reader.FieldCount).Select(_reader.GetName).ToList();
             var rows = new List<object?[]>();
@@ -106,7 +132,8 @@ public sealed partial class FbSession : IAsyncDisposable
 
     private async Task<object?[]?> ReadRowAsync(CancellationToken ct)
     {
-        if (_reader is null || !await _reader.ReadAsync(ct)) return null;
+        ct.ThrowIfCancellationRequested();
+        if (_reader is null || !await _reader.ReadAsync()) return null;
         var row = new object?[_reader.FieldCount];
         for (var i = 0; i < row.Length; i++) row[i] = DisplayValue(_reader.GetValue(i));
         return row;
@@ -119,7 +146,15 @@ public sealed partial class FbSession : IAsyncDisposable
         _ => value,
     };
 
-    public Task CommitAsync() => EndAsync(t => t.CommitAsync());
+    public async Task CommitAsync()
+    {
+        try { await EndAsync(t => t.CommitAsync()); }
+        catch when (IsBroken)
+        {
+            CommitInDoubt = true;
+            throw;
+        }
+    }
 
     public Task RollbackAsync() => EndAsync(t => t.RollbackAsync());
 
@@ -186,15 +221,17 @@ public sealed partial class FbSession : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Failures are ignored: there is nothing left to save, and detaching makes the server roll back.
         try
         {
             await CloseReaderAsync();
             if (_transaction is not null) await _transaction.RollbackAsync();
-            await _connection.DisposeAsync();
         }
-        catch (Exception e) when (e is FbException or IOException or InvalidOperationException)
+        catch (Exception) { }
+        finally
         {
-            // Nothing left to save: the server rolls back a dead attachment itself.
+            try { await _connection.DisposeAsync(); }
+            catch (Exception) { }
         }
     }
 }

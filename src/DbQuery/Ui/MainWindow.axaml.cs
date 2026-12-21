@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using DbQuery.Connections;
 using DbQuery.Firebird;
 
@@ -45,6 +46,9 @@ public partial class MainWindow : Window
         };
         RefreshButton.Click += async (_, _) => await RunBusy(LoadObjectsAsync);
         Connections.SelectionChanged += (_, _) => UpdateState();
+        // Last resort: a bug in an event handler must not take down the process with unsaved tabs in it.
+        Dispatcher.UIThread.UnhandledException += OnUnhandled;
+        Closed += (_, _) => Dispatcher.UIThread.UnhandledException -= OnUnhandled;
         Opened += async (_, _) =>
         {
             if (_store.Warning is { } warning) await Choose(warning, ["OK"]);
@@ -82,13 +86,19 @@ public partial class MainWindow : Window
 
     internal Task SaveProfileAsync(ConnectionProfile profile, string? password) => RunBusy(async () =>
     {
-        SaveProfiles([.. _profiles.Where(p => p.Id != profile.Id), profile]);
+        ConnectionProfile? previous = null;
+        SaveProfiles(current =>
+        {
+            previous = current.FirstOrDefault(p => p.Id == profile.Id);
+            return [.. current.Where(p => p.Id != profile.Id), profile];
+        });
         ShowProfiles(profile.Id);
+        var moved = previous is not null && !profile.SameServerAs(previous);
         await Task.Run(() =>
         {
             if (!_secrets.IsAvailable) return;
-            if (!profile.SavePassword) _secrets.Delete(profile.Id);
-            else if (password is not null) _secrets.Set(profile.Id, password);
+            if (profile.SavePassword && password is not null) _secrets.Set(profile.Id, password);
+            else if (!profile.SavePassword || moved) _secrets.Delete(profile.Id);
         });
     });
 
@@ -99,13 +109,16 @@ public partial class MainWindow : Window
         {
             if (_secrets.IsAvailable) _secrets.Delete(profile.Id);
         });
-        SaveProfiles([.. _profiles.Where(p => p.Id != profile.Id)]);
+        SaveProfiles(current => [.. current.Where(p => p.Id != profile.Id)]);
         ShowProfiles();
     });
 
-    private void SaveProfiles(List<ConnectionProfile> profiles)
+    // The change is applied to the file as it is now: another window may have written to it.
+    private void SaveProfiles(Func<IReadOnlyList<ConnectionProfile>, List<ConnectionProfile>> change)
     {
         if (!_profilesReadable) throw new IOException("Plik z połączeniami nie został odczytany, nie zapisuję zmian.");
+        var onDisk = _store.Load();
+        var profiles = change(_store.Warning is null ? onDisk : _profiles);
         _store.Save(profiles);
         _profiles = profiles;
     }
@@ -137,7 +150,16 @@ public partial class MainWindow : Window
                     if (_secrets.IsAvailable) _secrets.Set(profile.Id, password);
                 });
             await LoadObjectsAsync();
+            await WarnAboutCharsetAsync(profile);
         });
+    }
+
+    private async Task WarnAboutCharsetAsync(ConnectionProfile profile)
+    {
+        if (profile.Charset != "UTF8" || Session is not { } session) return;
+        if (await Task.Run(() => session.DatabaseCharsetAsync()) == "NONE")
+            Log("Uwaga: baza ma charset NONE, a połączenie UTF8. Polskie znaki zapisane przez inne programy mogą być " +
+                "nieczytelne, a zapisane stąd nieczytelne dla nich. Zwykle właściwy jest charset WIN1250.");
     }
 
     /// <summary>Ends the current session, asking about an open transaction. False = stay connected.</summary>

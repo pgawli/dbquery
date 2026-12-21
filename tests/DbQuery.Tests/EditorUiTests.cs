@@ -114,8 +114,8 @@ public class EditorUiTests
         var errors = new List<string>();
         window.Choose = (message, buttons) =>
         {
-            if (buttons.Length == 1) errors.Add(message);
-            return Task.FromResult(buttons[0] == "Commit" ? 0 : buttons.Length == 1 ? 0 : 1);
+            if (buttons[0] == "Zostań") errors.Add(message);
+            return Task.FromResult(buttons[0] is "Commit" or "Zostań" ? 0 : 1);
         };
 
         window.Close();
