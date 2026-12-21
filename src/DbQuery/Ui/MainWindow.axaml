@@ -23,6 +23,28 @@
       <TreeView x:Name="ObjectTree" Grid.Row="3" Margin="0,8,0,0" />
     </Grid>
     <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-    <ContentControl x:Name="Workspace" Grid.Column="2" />
+    <Grid Grid.Column="2" RowDefinitions="Auto,*,4,*" Margin="0,6,6,6">
+      <WrapPanel ItemSpacing="4" LineSpacing="4" Margin="0,0,0,4">
+        <Button x:Name="NewTabButton" Content="Nowa zakładka" />
+        <Button x:Name="OpenButton" Content="Otwórz…" />
+        <Button x:Name="SaveButton" Content="Zapisz" ToolTip.Tip="Ctrl+S" />
+        <Button x:Name="RunButton" Content="▶ Wykonaj" ToolTip.Tip="F9 lub Ctrl+Enter: zaznaczenie albo całość" />
+        <Button x:Name="ScriptButton" Content="Wykonaj skrypt" />
+        <Button x:Name="CancelButton" Content="Przerwij" />
+        <Button x:Name="CommitButton" Content="Commit" />
+        <Button x:Name="RollbackButton" Content="Rollback" />
+        <Border x:Name="TransactionBadge" Background="#C2410C" CornerRadius="3" Padding="8,4" IsVisible="False">
+          <TextBlock Text="TRANSAKCJA OTWARTA" Foreground="White" FontWeight="Bold" />
+        </Border>
+      </WrapPanel>
+      <TabControl x:Name="Tabs" Grid.Row="1" />
+      <GridSplitter Grid.Row="2" ResizeDirection="Rows" />
+      <Grid Grid.Row="3" RowDefinitions="*,Auto,90">
+        <DataGrid x:Name="Results" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False"
+                  CanUserResizeColumns="True" GridLinesVisibility="All" />
+        <Button x:Name="MoreButton" Grid.Row="1" Content="Pobierz więcej" IsVisible="False" Margin="0,4" />
+        <TextBox x:Name="Messages" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
+      </Grid>
+    </Grid>
   </Grid>
 </Window>

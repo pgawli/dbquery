@@ -16,7 +16,7 @@ public sealed class MemorySecrets : ISecretStore
 }
 
 /// <summary>The real main window on Avalonia's headless platform, with dialogs answered by the test.</summary>
-public sealed class Ui : IDisposable
+public sealed class Ui : IAsyncDisposable
 {
     private static readonly HeadlessUnitTestSession Headless = HeadlessUnitTestSession.StartNew(typeof(Ui));
 
@@ -24,6 +24,8 @@ public sealed class Ui : IDisposable
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dbquery-ui-").FullName;
+
+    private readonly List<MainWindow> _windows = [];
 
     public MemorySecrets Secrets { get; } = new();
     public string ProfilesFile => Path.Combine(_dir, "connections.json");
@@ -37,6 +39,7 @@ public sealed class Ui : IDisposable
         window.Choose = (message, _) => throw new InvalidOperationException("Unexpected dialog: " + message);
         window.AskPassword = _ => throw new InvalidOperationException("Unexpected password prompt");
         window.Show();
+        _windows.Add(window);
         return window;
     }
 
@@ -49,5 +52,11 @@ public sealed class Ui : IDisposable
         window.CaptureRenderedFrame()?.Save(Path.Combine(dir, name + ".png"));
     }
 
-    public void Dispose() => Directory.Delete(_dir, true);
+    /// <summary>Disconnects the windows, so that the test database (disposed next) can be dropped.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var window in _windows)
+            if (window.Session is { } session) await session.DisposeAsync();
+        Directory.Delete(_dir, true);
+    }
 }

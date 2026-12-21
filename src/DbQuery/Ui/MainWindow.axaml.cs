@@ -60,6 +60,7 @@ public partial class MainWindow : Window
             Opened += async (_, _) => await Choose("Nie można odczytać połączeń: " + e.Message, ["OK"]);
         }
         ShowProfiles();
+        InitializeQuery();
         UpdateState();
     }
 
@@ -149,14 +150,13 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private Task<bool> ConfirmLeaveAsync() => Task.FromResult(true);
-
     private async Task DropSessionAsync()
     {
         var session = Session;
         Session = null;
         Objects = [];
         ObjectTree.Items.Clear();
+        ClearResults();
         Title = "dbquery";
         UpdateState();
         if (session is not null) await Task.Run(async () => await session.DisposeAsync());
@@ -205,8 +205,6 @@ public partial class MainWindow : Window
         return node;
     }
 
-    internal void InsertSql(string sql) { }
-
     /// <summary>One operation at a time; errors are shown, never left unhandled.</summary>
     private async Task RunBusy(Func<Task> action)
     {
@@ -229,5 +227,6 @@ public partial class MainWindow : Window
         AddButton.IsEnabled = !_busy && _profilesReadable;
         EditButton.IsEnabled = DeleteButton.IsEnabled = !_busy && _profilesReadable && Selected is not null;
         RefreshButton.IsEnabled = !_busy && Session is not null;
+        UpdateQueryState();
     }
 }

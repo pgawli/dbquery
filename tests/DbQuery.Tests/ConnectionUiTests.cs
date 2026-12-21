@@ -10,7 +10,7 @@ public class ConnectionUiTests
     [Fact]
     public Task SaveProfile_PutsPasswordOnlyInSecretStore_AndDeleteRemovesIt() => Ui.Run(async () =>
     {
-        using var ui = new Ui();
+        await using var ui = new Ui();
         var window = ui.Window();
         var profile = new Connections.ConnectionProfile(Guid.NewGuid(), "a", "h", 3050, "db", "u", "", "UTF8", true);
 
@@ -35,7 +35,7 @@ public class ConnectionUiTests
     public Task Connect_AsksForMissingPassword_SavesIt_AndFillsTree(int port) => Ui.Run(async () =>
     {
         await using var db = await TestDatabase.CreateAsync(port, "UTF8", Schema);
-        using var ui = new Ui();
+        await using var ui = new Ui();
         var window = ui.Window();
         var asked = 0;
         window.AskPassword = _ => { asked++; return Task.FromResult<string?>(db.Password); };
@@ -59,7 +59,7 @@ public class ConnectionUiTests
     public Task Connect_WrongPassword_ShowsError_AndSavesNothing() => Ui.Run(async () =>
     {
         await using var db = await TestDatabase.CreateAsync(3055);
-        using var ui = new Ui();
+        await using var ui = new Ui();
         var window = ui.Window();
         var shown = new List<string>();
         window.Choose = (message, _) => { shown.Add(message); return Task.FromResult(0); };
