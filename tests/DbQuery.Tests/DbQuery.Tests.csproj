@@ -10,7 +10,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
     <Using Include="Xunit" />
-    <!-- One test at a time: the local Firebird 2.0 server crashed under parallel create/drop database. -->
+    <!-- One test at a time. The local Firebird 2.0 server crashed once in a parallel run and once in a serial one; cause unknown. -->
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
